@@ -140,12 +140,21 @@ private constructor(
                 }
                 if (packageState.volumeUuid == volumeUuid) {
                     // The APK for a package on a mounted storage volume may still be unavailable
-                    // due to APK being deleted, e.g. after an OTA.
-                    check(
-                        packageState.androidPackage == null || packageNames.contains(packageName)
+                    // due to APK being deleted, e.g. after an OTA, or because the volume was
+                    // re-formatted/replaced while PackageManager still had the package recorded
+                    // on it.  This used to throw IllegalStateException and kill system_server
+                    // right after the volume mounted, which then left the volume wedged as
+                    // UNMOUNTABLE (the data_mirror bind mounts kept the dm-crypt device busy).
+                    // Tolerate the mismatch: PackageManager still owns this package state, so
+                    // keep it and let the next package scan reconcile it.
+                    if (packageState.androidPackage != null &&
+                        !packageNames.contains(packageName)
                     ) {
-                        "Package $packageName on storage volume $volumeUuid didn't receive" +
-                            " onPackageAdded() before onStorageVolumeMounted()"
+                        Slog.w(
+                            LOG_TAG,
+                            "Package $packageName on storage volume $volumeUuid was not found" +
+                                " by the volume scan; keeping its recorded state"
+                        )
                     }
                     val appId = packageState.appId
                     mutateAppIdPackageNames().mutateOrPut(appId) {
