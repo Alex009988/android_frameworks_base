@@ -1856,11 +1856,12 @@ class StorageManagerService extends IStorageManager.Stub
                 prepareUserStorageIfNeeded(vol);
             } catch (Exception e) {
                 // Unusable partition, unmount.
-                try {
-                    mVold.unmount(vol.getId());
-                } catch (Exception ee) {
-                    Slog.wtf(TAG, ee);
-                }
+                Slog.wtf(TAG, "Failed to prepare user storage for " + vol.getId(), e);
+                // Use the regular teardown path instead of calling vold directly: it also
+                // asks installd to drop the /data_mirror views. Otherwise those bind mounts
+                // keep the dm-crypt device busy, the volume can never be mounted again and
+                // it stays UNMOUNTABLE until the next reboot.
+                unmount(vol.getClonedImmutableVolumeInfo());
                 return;
             }
         }
